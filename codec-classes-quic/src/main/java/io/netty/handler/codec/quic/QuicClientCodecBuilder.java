@@ -16,7 +16,14 @@
 package io.netty.handler.codec.quic;
 
 import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelOption;
+import io.netty.util.AttributeKey;
+import io.netty.util.internal.ObjectUtil;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.Function;
 
@@ -25,6 +32,14 @@ import java.util.function.Function;
  * {@link io.netty.channel.ChannelPipeline} of a {@code QUIC} client.
  */
 public final class QuicClientCodecBuilder extends QuicCodecBuilder<QuicClientCodecBuilder> {
+    // The order in which ChannelOptions are applied is important they may depend on each other for validation
+    // purposes.
+    private final Map<ChannelOption<?>, Object> options = new LinkedHashMap<>();
+    private final Map<AttributeKey<?>, Object> attrs = new HashMap<>();
+    private final Map<ChannelOption<?>, Object> streamOptions = new LinkedHashMap<>();
+    private final Map<AttributeKey<?>, Object> streamAttrs = new HashMap<>();
+    private ChannelHandler handler;
+    private ChannelHandler streamHandler;
 
     /**
      * Creates a new instance.
@@ -33,8 +48,14 @@ public final class QuicClientCodecBuilder extends QuicCodecBuilder<QuicClientCod
         super(false);
     }
 
-    private QuicClientCodecBuilder(QuicCodecBuilder<QuicClientCodecBuilder> builder) {
+    private QuicClientCodecBuilder(QuicClientCodecBuilder builder) {
         super(builder);
+        options.putAll(builder.options);
+        attrs.putAll(builder.attrs);
+        streamOptions.putAll(builder.streamOptions);
+        streamAttrs.putAll(builder.streamAttrs);
+        handler = builder.handler;
+        streamHandler = builder.streamHandler;
     }
 
     @Override
@@ -42,11 +63,104 @@ public final class QuicClientCodecBuilder extends QuicCodecBuilder<QuicClientCod
         return new QuicClientCodecBuilder(this);
     }
 
+    /**
+     * Allow to specify a {@link ChannelOption} which is used for the {@link QuicChannel} instances once they got
+     * created. Use a value of {@code null} to remove a previous set {@link ChannelOption}.
+     *
+     * @param option    the {@link ChannelOption} to apply to the {@link QuicChannel}.
+     * @param value     the value of the option.
+     * @param <T>       the type of the value.
+     * @return          this instance.
+     */
+    public <T> QuicClientCodecBuilder option(ChannelOption<T> option, @Nullable T value) {
+        Quic.updateOptions(options, option, value);
+        return self();
+    }
+
+    /**
+     * Allow to specify an initial attribute of the newly created {@link QuicChannel}.  If the {@code value} is
+     * {@code null}, the attribute of the specified {@code key} is removed.
+     *
+     * @param key       the {@link AttributeKey} to apply to the {@link QuicChannel}.
+     * @param value     the value of the attribute.
+     * @param <T>       the type of the value.
+     * @return          this instance.
+     */
+    public <T> QuicClientCodecBuilder attr(AttributeKey<T> key, @Nullable T value) {
+        Quic.updateAttributes(attrs, key, value);
+        return self();
+    }
+
+    /**
+     * Set the {@link ChannelHandler} that is added to the {@link io.netty.channel.ChannelPipeline} of the
+     * {@link QuicChannel} once created.
+     *
+     * @param handler   the {@link ChannelHandler} that is added to the {@link QuicChannel}s
+     *                  {@link io.netty.channel.ChannelPipeline}.
+     * @return          this instance.
+     */
+    public QuicClientCodecBuilder handler(ChannelHandler handler) {
+        this.handler = ObjectUtil.checkNotNull(handler, "handler");
+        return self();
+    }
+
+    /**
+     * Allow to specify a {@link ChannelOption} which is used for the {@link QuicStreamChannel} instances once they got
+     * created. Use a value of {@code null} to remove a previous set {@link ChannelOption}.
+     *
+     * @param option    the {@link ChannelOption} to apply to the {@link QuicStreamChannel}s.
+     * @param value     the value of the option.
+     * @param <T>       the type of the value.
+     * @return          this instance.
+     */
+    public <T> QuicClientCodecBuilder streamOption(ChannelOption<T> option, @Nullable T value) {
+        Quic.updateOptions(streamOptions, option, value);
+        return self();
+    }
+
+    /**
+     * Allow to specify an initial attribute of the newly created {@link QuicStreamChannel}. If the {@code value} is
+     * {@code null}, the attribute of the specified {@code key} is removed.
+     *
+     * @param key       the {@link AttributeKey} to apply to the {@link QuicStreamChannel}s.
+     * @param value     the value of the attribute.
+     * @param <T>       the type of the value.
+     * @return          this instance.
+     */
+    public <T> QuicClientCodecBuilder streamAttr(AttributeKey<T> key, @Nullable T value) {
+        Quic.updateAttributes(streamAttrs, key, value);
+        return self();
+    }
+
+    /**
+     * Set the {@link ChannelHandler} that is added to the {@link io.netty.channel.ChannelPipeline} of the
+     * {@link QuicStreamChannel} once created.
+     *
+     * @param streamHandler     the {@link ChannelHandler} that is added to the {@link QuicStreamChannel}s
+     *                          {@link io.netty.channel.ChannelPipeline}.
+     * @return                  this instance.
+     */
+    public QuicClientCodecBuilder streamHandler(ChannelHandler streamHandler) {
+        this.streamHandler = ObjectUtil.checkNotNull(streamHandler, "streamHandler");
+        return self();
+    }
+
+    @Override
+    protected void validate() {
+        super.validate();
+        // No validation for handler and streamHandler for client as they are optional
+    }
+
     @Override
     ChannelHandler build(QuicheConfig config,
                                    Function<QuicChannel, ? extends QuicSslEngine> sslEngineProvider,
                                    Executor sslTaskExecutor,
                                    int localConnIdLength, FlushStrategy flushStrategy) {
-        return new QuicheQuicClientCodec(config, sslEngineProvider, sslTaskExecutor, localConnIdLength, flushStrategy);
+        validate();
+        ChannelHandler handler = this.handler;
+        ChannelHandler streamHandler = this.streamHandler;
+        return new QuicheQuicClientCodec(config, sslEngineProvider, sslTaskExecutor, localConnIdLength, flushStrategy,
+                handler, Quic.toOptionsArray(options), Quic.toAttributesArray(attrs),
+                streamHandler, Quic.toOptionsArray(streamOptions), Quic.toAttributesArray(streamAttrs));
     }
 }
