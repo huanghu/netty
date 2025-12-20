@@ -1,8 +1,7 @@
 /*
  * Copyright 2020 The Netty Project
  *
- * The Netty Project licenses this file to you under the Apache License,
- * version 2.0 (the "License"); you may not use this file except in compliance
+ * The Netty Project licenses this file to you under the Apache License, version 2.0 (the "License"); you may not use this file except in compliance
  * with the License. You may obtain a copy of the License at:
  *
  *   https://www.apache.org/licenses/LICENSE-2.0
@@ -16,13 +15,17 @@
 package io.netty.handler.codec.quic;
 
 import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelOption;
 import io.netty.channel.ChannelPromise;
+import io.netty.util.AttributeKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.nio.ByteBuffer;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -34,14 +37,30 @@ final class QuicheQuicClientCodec extends QuicheQuicCodec {
 
     private final Function<QuicChannel, ? extends QuicSslEngine> sslEngineProvider;
     private final Executor sslTaskExecutor;
+    private final ChannelHandler handler;
+    private final Map.Entry<ChannelOption<?>, Object>[] optionsArray;
+    private final Map.Entry<AttributeKey<?>, Object>[] attrsArray;
+    private final ChannelHandler streamHandler;
+    private final Map.Entry<ChannelOption<?>, Object>[] streamOptionsArray;
+    private final Map.Entry<AttributeKey<?>, Object>[] streamAttrsArray;
 
     QuicheQuicClientCodec(QuicheConfig config, Function<QuicChannel, ? extends QuicSslEngine> sslEngineProvider,
-                          Executor sslTaskExecutor, int localConnIdLength, FlushStrategy flushStrategy) {
+                          Executor sslTaskExecutor, int localConnIdLength, FlushStrategy flushStrategy,
+                          ChannelHandler handler, Map.Entry<ChannelOption<?>, Object>[] optionsArray,
+                          Map.Entry<AttributeKey<?>, Object>[] attrsArray, ChannelHandler streamHandler,
+                          Map.Entry<ChannelOption<?>, Object>[] streamOptionsArray,
+                          Map.Entry<AttributeKey<?>, Object>[] streamAttrsArray) {
         // Let's just use Quic.MAX_DATAGRAM_SIZE as the maximum size for a token on the client side. This should be
         // safe enough and as we not have too many codecs at the same time this should be ok.
         super(config, localConnIdLength, flushStrategy);
         this.sslEngineProvider = sslEngineProvider;
         this.sslTaskExecutor = sslTaskExecutor;
+        this.handler = handler;
+        this.optionsArray = optionsArray;
+        this.attrsArray = attrsArray;
+        this.streamHandler = streamHandler;
+        this.streamOptionsArray = streamOptionsArray;
+        this.streamAttrsArray = streamAttrsArray;
     }
 
     @Override
